@@ -10,7 +10,7 @@ import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFa
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-const NAV = await (await fetch('nav.json')).json();
+const NAV = await (await fetch('nav.json?v=20261211e')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -150,13 +150,52 @@ if (vStone.x > 0.5) {
   console.log('stone faces', nExt, '/', nTri);
 })();
 
+
+// 로비: Cycles 라이트베이크(확산광+간접광+재질) → emissiveMap, 스펙큘러는 로비 실내 큐브맵(1회 캡처)으로 반사
+const LOBBY_GAIN = 0.6;
+function setupLobby(g) {
+  const sc = NAV.lobby.bakeScale || 1;
+  const mats = new Set();
+  g.traverse(o => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m)); } });
+  for (const m of mats) {
+    const n = m.name || '';
+    if (m.userData && m.userData.baked) {
+      m.emissiveMap = m.map; m.map = null; m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = sc * LOBBY_GAIN;
+      m.color = new THREE.Color(0, 0, 0); m.envMapIntensity = /floor/.test(n) ? 1.0 : 0.6;
+    } else if (/^glass/.test(n)) {
+      m.transmission = 0; m.transparent = true; m.opacity = 0.18; m.color = new THREE.Color(0xdfe8ea); m.roughness = 0.04; m.metalness = 0; m.depthWrite = false;
+    } else if (m.emissive && m.emissive.getHex() !== 0) {
+      m.emissiveIntensity *= LOBBY_GAIN; m.toneMapped = true;
+    }
+    if (m.transmission) m.transmission = 0;
+    m.needsUpdate = true;
+  }
+  // 로비 실내 반사용 큐브맵: 로비 중앙(바닥+1.3m)에서 1회 렌더
+  requestAnimationFrame(() => {
+    try {
+      const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+      const cc = new THREE.CubeCamera(0.05, 60, rt);
+      cc.position.copy(c2t(NAV.lobby.origin[0] + 5200, NAV.lobby.origin[1] + 2600, 1300));
+      scene.add(cc);
+      const vis = SID.map(id => floors[id].visible); SID.forEach(id => floors[id].visible = id === '1F');
+      const env0 = scene.environment, bg0 = scene.background; scene.environment = null;
+      cc.update(renderer, scene);
+      SID.forEach((id, i) => floors[id].visible = vis[i]); scene.environment = env0; scene.background = bg0; scene.remove(cc);
+      const env = pmrem.fromCubemap(rt.texture).texture;
+      for (const m of mats) { m.envMap = env; m.needsUpdate = true; }
+      rt.dispose();
+    } catch (e) { console.warn('lobby env', e); }
+  });
+}
+
 // ---------- detailed models (lobby + rooms), loaded after first frame
 const detail = [];
 async function loadDetails() {
   try {
     const lb = await load(NAV.lobby.src.replace(/^/, 'models/'));
     const g = lb.scene; g.position.copy(c2t(NAV.lobby.origin[0], NAV.lobby.origin[1], 0)); floors['1F'].add(g); detail.push(g);
-  } catch (e) { }
+    setupLobby(g);
+  } catch (e) { console.warn('lobby', e); }
   for (const r of NAV.rooms) {
     try {
       const gl = await load('models/room_' + r.id + '.glb'); const g = gl.scene;
