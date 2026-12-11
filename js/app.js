@@ -33,7 +33,7 @@ scene.background = new THREE.Color(0xbfd3e3);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
-scene.add(new THREE.HemisphereLight(0xeef4ff, 0x7a7266, 0.95));
+const hemi = new THREE.HemisphereLight(0xeef4ff, 0x7a7266, 0.95); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.2); sun.position.set(-30, 60, 25); scene.add(sun);
 const walkLamp = new THREE.PointLight(0xfff0dc, 0, 9, 1.6); scene.add(walkLamp);
 
@@ -75,7 +75,7 @@ function gridTex(base, line, w, h, cols, rows, noise) {
 }
 const TEX = { stone: [gridTex('#ffffff', '#b9ad9a', 512, 512, 1, 2, .05), 1 / 1.2], floor: [gridTex('#ffffff', '#8d806e', 256, 256, 1, 1, .04), 1 / 0.6], floor_core: [gridTex('#ffffff', '#7f786e', 256, 256, 1, 1, .03), 1 / 0.6] };
 const doneMat = new Set();
-bld.scene.traverse(o => { if (!o.isMesh || doneMat.has(o.material)) return; doneMat.add(o.material); const k = o.material.name; if (TEX[k]) { const [t, r] = TEX[k]; o.material.map = t.clone(); o.material.map.repeat.set(r, r); o.material.map.needsUpdate = true; o.material.needsUpdate = true; } });
+bld.scene.traverse(o => { if (!o.isMesh || doneMat.has(o.material)) return; doneMat.add(o.material); const k = o.material.name; if (TEX[k]) { const [t, r] = TEX[k]; o.material.map = t.clone(); o.material.map.repeat.set(r, r); o.material.map.needsUpdate = true; o.material.needsUpdate = true; } if (k === 'floor') o.material.color.set(0x8c7d68); if (k === 'wall') o.material.color.set(0xd9d2c6); });
 // ---------- nav masks
 const masks = {};
 async function loadMask(s) {
@@ -143,7 +143,7 @@ function placeWalk(f, X, Y, yw) {
 }
 function setMode(m) {
   mode = m; orbit.enabled = m === 'ext';
-  if (m === 'walk') { cut = null; walkLamp.intensity = 1.2; } else { walkLamp.intensity = 0; }
+  if (m === 'walk') { cut = null; walkLamp.intensity = 1.2; sun.intensity = 0.25; hemi.intensity = 0.75; } else { walkLamp.intensity = 0; sun.intensity = 2.2; hemi.intensity = 0.95; }  // 실내: 그림자 없는 태양광이 벽을 통과하지 않도록 약하게
   setVisibleFloors(); refreshUI();
 }
 $('#btnExt').onclick = () => { setMode('ext'); };
