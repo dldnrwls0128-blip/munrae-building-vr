@@ -10,7 +10,7 @@ import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFa
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-const NAV = await (await fetch('nav.json?v=20261212a')).json();
+const NAV = await (await fetch('nav.json?v=20261212b')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -159,7 +159,14 @@ function setupLobby(g) {
   let wallPhys = null;
   g.traverse(o => {
     if (!o.isMesh || Array.isArray(o.material) || o.material.name !== 'plaster') return;
-    if (!wallPhys) { const s0 = o.material; wallPhys = new THREE.MeshPhysicalMaterial({ name: 'plaster', map: s0.map }); wallPhys.userData = { ...s0.userData }; }
+    if (!wallPhys) {
+      const s0 = o.material; wallPhys = new THREE.MeshPhysicalMaterial({ name: 'plaster', map: s0.map }); wallPhys.userData = { ...s0.userData };
+      // 타일 면은 매끈(0.05), 줄눈은 더 거칠게(0.55) — 베이크한 거칠기 맵
+      new THREE.TextureLoader().load('models/lobby_r5_wallrough.webp?v=20261212b', t => {
+        t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
+        wallPhys.roughnessMap = t; wallPhys.clearcoatRoughnessMap = t; wallPhys.needsUpdate = true;
+      });
+    }
     o.material = wallPhys;
   });
   // 유리: 반사 없는 얇은 유리(비스듬히 볼 때 거울처럼 보이지 않도록)
@@ -173,8 +180,10 @@ function setupLobby(g) {
       m.emissiveMap = m.map; m.map = null; m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = sc * LOBBY_GAIN;
       m.color = new THREE.Color(0, 0, 0); m.envMapIntensity = /floor/.test(n) ? 1.0 : 0.6;
       if (n === 'plaster') {  // 대리석 벽 유광: 낮은 거칠기 + 클리어코트 + 강한 환경반사
-        m.emissive = new THREE.Color(1.0, 0.985, 0.965); m.emissiveIntensity *= 1.35;
-        m.roughness = 0.11; m.metalness = 0; m.clearcoat = 0.85; m.clearcoatRoughness = 0.06; m.envMapIntensity = 1.4;
+        m.emissive = new THREE.Color(1.0, 0.985, 0.965); m.emissiveIntensity *= 1.18;
+        m.roughness = 1.0;  // × roughnessMap (타일면 0.05 / 줄눈 0.55)
+        m.metalness = 0; m.clearcoat = 1.0; m.clearcoatRoughness = 0.5;  // × 맵 → 타일면 0.025
+        m.envMapIntensity = 2.6; m.specularIntensity = 1.0; m.ior = 1.5;
       }
     } else if (/^glass/.test(n) && n !== 'glass_basic') {
       m.transmission = 0; m.transparent = true; m.opacity = 0.12; m.envMapIntensity = 0.25; m.color = new THREE.Color(0xdfe8ea); m.roughness = 0.04; m.metalness = 0; m.depthWrite = false;
@@ -187,13 +196,17 @@ function setupLobby(g) {
   // 로비 실내 반사용 큐브맵: 로비 중앙(바닥+1.3m)에서 1회 렌더
   requestAnimationFrame(() => {
     try {
-      const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+      const rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
       const cc = new THREE.CubeCamera(0.05, 60, rt);
       cc.position.copy(c2t(NAV.lobby.origin[0] + 5200, NAV.lobby.origin[1] + 2600, 1300));
       scene.add(cc);
       const vis = SID.map(id => floors[id].visible); SID.forEach(id => floors[id].visible = id === '1F');
       const env0 = scene.environment, bg0 = scene.background; scene.environment = null;
+      // 고대비 캡처: 조명(발광) 재질 ×5, 배경(창·문 밖) 밝게 → 반들한 벽에 선명한 광원/창 반사
+      const boosted = []; for (const m of mats) { if (!(m.userData && m.userData.baked) && m.emissive && m.emissive.getHex() !== 0) { boosted.push([m, m.emissiveIntensity]); m.emissiveIntensity *= 5; } }
+      scene.background = new THREE.Color(2.4, 2.6, 3.0);
       cc.update(renderer, scene);
+      boosted.forEach(([m, v]) => m.emissiveIntensity = v);
       SID.forEach((id, i) => floors[id].visible = vis[i]); scene.environment = env0; scene.background = bg0; scene.remove(cc);
       const env = pmrem.fromCubemap(rt.texture).texture;
       for (const m of mats) { if (m.isMeshBasicMaterial) continue; m.envMap = env; m.needsUpdate = true; }
@@ -202,13 +215,22 @@ function setupLobby(g) {
   });
 }
 
+// 로비 천장 국부 조명(스페큘러 하이라이트용): 1F 보행 중에만 켜짐, 거리 6.5m·decay 2
+const lobbyLights = [];
+function addLobbyLights() {
+  for (const [x, y, z, I] of [[6700, 2150, 2450, 7], [4400, 3800, 2600, 5], [1500, 3600, 2600, 5]]) {
+    const l = new THREE.PointLight(0xffd7a0, 0, 6.5, 2); l.position.copy(c2t(NAV.lobby.origin[0] + x, NAV.lobby.origin[1] + y, z)); l.userData.I = I; scene.add(l); lobbyLights.push(l);
+  }
+}
+function updateLobbyLights() { const on = mode === 'walk' && cur === '1F'; for (const l of lobbyLights) l.intensity = on ? l.userData.I : 0; }
+
 // ---------- detailed models (lobby + rooms), loaded after first frame
 const detail = [];
 async function loadDetails() {
   try {
     const lb = await load(NAV.lobby.src.replace(/^/, 'models/'));
     const g = lb.scene; g.position.copy(c2t(NAV.lobby.origin[0], NAV.lobby.origin[1], 0)); floors['1F'].add(g); detail.push(g);
-    setupLobby(g);
+    setupLobby(g); addLobbyLights();
   } catch (e) { console.warn('lobby', e); }
   for (const r of NAV.rooms) {
     try {
@@ -354,11 +376,11 @@ renderer.setAnimationLoop(() => {
       else if (tryMove(nx, p.z)) rig.position.x = nx; else if (tryMove(p.x, nz)) rig.position.z = nz;
     }
     const [X, Y] = t2c(rig.position); $('#lift').classList.toggle('hidden', !nearCore(X, Y));
-    walkLamp.position.copy(rig.position).y += 2.3;
+    walkLamp.position.copy(rig.position).y += 2.3; updateLobbyLights();
     mapT += dt; if (mapT > 0.15) { mapT = 0; drawMap(); }
     renderer.render(scene, walkCam);
   } else {
-    $('#lift').classList.add('hidden');
+    $('#lift').classList.add('hidden'); updateLobbyLights();
     orbit.update(); renderer.render(scene, orbitCam);
   }
 });
