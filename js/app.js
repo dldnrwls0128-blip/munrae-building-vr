@@ -169,7 +169,7 @@ addEventListener('keydown', e => { keys[e.code] = true; if (mode === 'walk') { i
 addEventListener('keyup', e => keys[e.code] = false);
 let drag = null;
 renderer.domElement.addEventListener('pointerdown', e => { if (mode !== 'walk') return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
-addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; yaw += dx * 0.004; pitch = Math.max(-1.2, Math.min(1.2, pitch + dy * 0.004)); });
+addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; yaw -= dx * 0.004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.004)); });
 addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) drag = null; });
 renderer.domElement.addEventListener('dblclick', e => { if (mode === 'ext') { setMode('walk'); placeWalk('1F', ...JUMPS.street.slice(1, 3), Math.PI); } });
 const joy = { x: 0, y: 0, id: null }; const jel = $('#joy'), jk = jel.querySelector('i');
