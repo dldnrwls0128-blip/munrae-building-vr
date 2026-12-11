@@ -10,7 +10,7 @@ import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFa
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-const NAV = await (await fetch('nav.json?v=20261211e')).json();
+const NAV = await (await fetch('nav.json?v=20261211f')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -161,7 +161,8 @@ function setupLobby(g) {
     const n = m.name || '';
     if (m.userData && m.userData.baked) {
       m.emissiveMap = m.map; m.map = null; m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = sc * LOBBY_GAIN;
-      m.color = new THREE.Color(0, 0, 0); m.envMapIntensity = /floor/.test(n) ? 1.0 : 0.6;
+      if (n === 'plaster') { m.emissive = new THREE.Color(1.0, 0.985, 0.965); m.emissiveIntensity *= 1.4; }  // 대리석 벽: 살짝 밝게(실내 톤 보정)
+      m.color = new THREE.Color(0, 0, 0); m.envMapIntensity = /floor/.test(n) ? 1.0 : (n === 'plaster' ? 0.9 : 0.6);
     } else if (/^glass/.test(n)) {
       m.transmission = 0; m.transparent = true; m.opacity = 0.18; m.color = new THREE.Color(0xdfe8ea); m.roughness = 0.04; m.metalness = 0; m.depthWrite = false;
     } else if (m.emissive && m.emissive.getHex() !== 0) {
