@@ -75,7 +75,7 @@ function gridTex(base, line, w, h, cols, rows, noise) {
 }
 const TEX = { stone: [gridTex('#ffffff', '#b9ad9a', 512, 512, 1, 2, .05), 1 / 1.2], floor: [gridTex('#ffffff', '#8d806e', 256, 256, 1, 1, .04), 1 / 0.6], floor_core: [gridTex('#ffffff', '#7f786e', 256, 256, 1, 1, .03), 1 / 0.6] };
 const doneMat = new Set();
-bld.scene.traverse(o => { if (!o.isMesh || doneMat.has(o.material)) return; doneMat.add(o.material); const k = o.material.name; if (TEX[k]) { const [t, r] = TEX[k]; o.material.map = t.clone(); o.material.map.repeat.set(r, r); o.material.map.needsUpdate = true; o.material.needsUpdate = true; } if (k === 'floor') o.material.color.set(0x8c7d68); if (k === 'wall') o.material.color.set(0xd9d2c6); });
+items.forEach(o => { if (!o.isMesh || doneMat.has(o.material)) return; doneMat.add(o.material); const k = o.material.name; if (false && TEX[k]) { const [t, r] = TEX[k]; o.material.map = t.clone(); o.material.map.repeat.set(r, r); o.material.map.needsUpdate = true; o.material.needsUpdate = true; } if (k === 'floor') o.material.color.set(0x9e9180); if (k === 'wall') o.material.color.set(0xd9d2c6); });
 // ---------- nav masks
 const masks = {};
 async function loadMask(s) {
