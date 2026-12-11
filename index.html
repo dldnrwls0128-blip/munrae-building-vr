@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#16181b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23c9b99a%22/%3E%3Ctext x=%2250%22 y=%2266%22 font-size=%2244%22 text-anchor=%22middle%22 fill=%22%23111%22%3EBLD%3C/text%3E%3C/svg%3E">
+<title>호텔 디 아르떼 문래 · 건물 VR (검토용)</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="loader"><div class="ld-box">
+  <div class="ld-type">THE ARTE MULLAE</div>
+  <div class="ld-title">건물 전체 VR</div>
+  <div class="ld-sub">호텔 디 아르떼 문래 · B1~10F · 옥탑</div>
+  <div class="ld-bar"><i id="ldbar"></i></div>
+  <div class="ld-msg" id="ldmsg">불러오는 중…</div>
+</div></div>
+<header id="top">
+  <div class="brand"><b>호텔 디 아르떼 문래</b><span id="where">외부 전경</span></div>
+  <div class="tools">
+    <button id="btnExt" class="tbtn on" title="외부 둘러보기">🏢<em>외부</em></button>
+    <button id="btnWalk" class="tbtn" title="내부 걸어 다니기">🚶<em>내부 보행</em></button>
+    <button id="btnMap" class="tbtn on" title="평면 미니맵">▦<em>평면</em></button>
+    <button id="btnFS" class="tbtn" title="전체화면">⤢<em>전체</em></button>
+    <span id="vrSlot"></span>
+  </div>
+</header>
+<nav id="floors"></nav>
+<nav id="jumps">
+  <button data-go="lobby">1F 로비</button>
+  <button data-go="a1">A1 객실 (4F)</button>
+  <button data-go="a2">A1 반전 (4F)</button>
+  <button data-go="b1">B 객실 (4F)</button>
+  <button data-go="c1">C 객실 (7F)</button>
+  <button data-go="street">도로에서</button>
+  <button data-go="roof">옥상</button>
+</nav>
+<div id="minimap" class="open"><div class="mm-head"><span id="mmTitle">평면</span></div>
+  <div class="mm-body"><canvas id="mmCanvas" width="440" height="370"></canvas></div></div>
+<div id="lift" class="hidden"><span id="liftTxt">계단·엘리베이터</span><button id="liftUp">▲ 위층</button><button id="liftDn">▼ 아래층</button></div>
+<div id="help" class="hidden">
+  <span class="pc-only">W A S D · 방향키 이동 · 드래그로 둘러보기 · Q / E 층 이동</span>
+  <span class="mobile-only">왼쪽 패드로 이동 · 화면 끌어 둘러보기</span>
+</div>
+<div id="joy" class="hidden"><i></i></div>
+<div id="toast"></div>
+<footer id="note">검토용 시제품 · 261105 CAD 기반 셸 모델(가정값 포함), 실제 시공과 다를 수 있음</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
