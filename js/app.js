@@ -10,7 +10,7 @@ import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFa
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-const NAV = await (await fetch('nav.json?v=20261211f')).json();
+const NAV = await (await fetch('nav.json?v=20261212a')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -155,16 +155,29 @@ if (vStone.x > 0.5) {
 const LOBBY_GAIN = 0.6;
 function setupLobby(g) {
   const sc = NAV.lobby.bakeScale || 1;
+  // 유광 대리석 벽: plaster(벽 타일) 재질을 MeshPhysicalMaterial(클리어코트)로 교체
+  let wallPhys = null;
+  g.traverse(o => {
+    if (!o.isMesh || Array.isArray(o.material) || o.material.name !== 'plaster') return;
+    if (!wallPhys) { const s0 = o.material; wallPhys = new THREE.MeshPhysicalMaterial({ name: 'plaster', map: s0.map }); wallPhys.userData = { ...s0.userData }; }
+    o.material = wallPhys;
+  });
+  // 유리: 반사 없는 얇은 유리(비스듬히 볼 때 거울처럼 보이지 않도록)
+  const glassMat = new THREE.MeshBasicMaterial({ name: 'glass_basic', color: 0xdfe8ea, transparent: true, opacity: 0.10, depthWrite: false });
+  g.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^glass/.test(o.material.name || '')) o.material = glassMat; });
   const mats = new Set();
   g.traverse(o => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m)); } });
   for (const m of mats) {
     const n = m.name || '';
     if (m.userData && m.userData.baked) {
       m.emissiveMap = m.map; m.map = null; m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = sc * LOBBY_GAIN;
-      if (n === 'plaster') { m.emissive = new THREE.Color(1.0, 0.985, 0.965); m.emissiveIntensity *= 1.4; }  // 대리석 벽: 살짝 밝게(실내 톤 보정)
-      m.color = new THREE.Color(0, 0, 0); m.envMapIntensity = /floor/.test(n) ? 1.0 : (n === 'plaster' ? 0.9 : 0.6);
-    } else if (/^glass/.test(n)) {
-      m.transmission = 0; m.transparent = true; m.opacity = 0.18; m.color = new THREE.Color(0xdfe8ea); m.roughness = 0.04; m.metalness = 0; m.depthWrite = false;
+      m.color = new THREE.Color(0, 0, 0); m.envMapIntensity = /floor/.test(n) ? 1.0 : 0.6;
+      if (n === 'plaster') {  // 대리석 벽 유광: 낮은 거칠기 + 클리어코트 + 강한 환경반사
+        m.emissive = new THREE.Color(1.0, 0.985, 0.965); m.emissiveIntensity *= 1.35;
+        m.roughness = 0.11; m.metalness = 0; m.clearcoat = 0.85; m.clearcoatRoughness = 0.06; m.envMapIntensity = 1.4;
+      }
+    } else if (/^glass/.test(n) && n !== 'glass_basic') {
+      m.transmission = 0; m.transparent = true; m.opacity = 0.12; m.envMapIntensity = 0.25; m.color = new THREE.Color(0xdfe8ea); m.roughness = 0.04; m.metalness = 0; m.depthWrite = false;
     } else if (m.emissive && m.emissive.getHex() !== 0) {
       m.emissiveIntensity *= LOBBY_GAIN; m.toneMapped = true;
     }
@@ -183,7 +196,7 @@ function setupLobby(g) {
       cc.update(renderer, scene);
       SID.forEach((id, i) => floors[id].visible = vis[i]); scene.environment = env0; scene.background = bg0; scene.remove(cc);
       const env = pmrem.fromCubemap(rt.texture).texture;
-      for (const m of mats) { m.envMap = env; m.needsUpdate = true; }
+      for (const m of mats) { if (m.isMeshBasicMaterial) continue; m.envMap = env; m.needsUpdate = true; }
       rt.dispose();
     } catch (e) { console.warn('lobby env', e); }
   });
