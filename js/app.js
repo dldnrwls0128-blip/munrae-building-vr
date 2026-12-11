@@ -87,6 +87,69 @@ async function loadMask(s) {
 await Promise.all(ST.map(loadMask));
 const walkable = (id, X, Y) => { const m = masks[id]; const px = Math.floor((X - GX0) / RES), py = Math.floor((GY1 - Y) / RES); if (px < 0 || py < 0 || px >= m.w || py >= m.h) return false; return m.d[(py * m.w + px) * 4] > 128; };
 
+// ---------- 외벽 석재: 로드 시 셰이더(월드 좌표 절차식 패널) — 압축 glb/UV에 의존하지 않음
+// 가정: 패널 1,200(가로)×층고/5(세로, 3,000층 = 600) 적층 줄눈, 줄눈 폭 ~5mm, 색 #DED0AC, 석재 질감은 약한 얼룩(표현용)
+const STONE_HEX = 0xDED0AC;
+const stoneUniforms = { uStone: { value: new THREE.Color(STONE_HEX) } };
+function patchStone(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uStone = stoneUniforms.uStone;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aStone; varying vec3 vStone; varying vec3 vWp; varying vec3 vWn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = aStone; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform vec3 uStone; varying vec3 vStone; varying vec3 vWp; varying vec3 vWn;
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (vStone.x > 0.5) {
+  vec3 n = abs(normalize(vWn)); float u, v;
+  if (n.y > 0.7) { u = vWp.x; v = vWp.z; } else if (n.x > n.z) { u = vWp.z; v = vWp.y; } else { u = vWp.x; v = vWp.y; }
+  float rh = (n.y > 0.7) ? 0.6 : vStone.z; float vv = (n.y > 0.7) ? v / rh : (v - vStone.y) / rh;
+  float uu = u / 1.2; vec2 cell = vec2(floor(uu + 0.0001), floor(vv + 0.0001));
+  vec2 fr = vec2(fract(uu), fract(vv)); vec2 dm = vec2(min(fr.x, 1.0 - fr.x) * 1.2, min(fr.y, 1.0 - fr.y) * rh);
+  float w = fwidth(u) + fwidth(v) + 1e-4; float jw = 0.0035;
+  float j = (1.0 - smoothstep(jw, jw + max(w, 0.004), min(dm.x, dm.y))) * (1.0 - smoothstep(0.015, 0.05, w));
+  float panel = h21(cell + vec2(n.x > n.z ? 7.0 : 0.0, n.y > 0.7 ? 13.0 : 0.0));
+  float mott = vn(vec2(u, v) * 3.1) * 0.5 + vn(vec2(u, v) * 11.0) * 0.5;
+  vec3 st = uStone * 1.28 * (0.965 + 0.045 * panel + 0.04 * (mott - 0.5));
+  st *= (1.0 - 0.07 * j);
+  diffuseColor.rgb = st;
+}`);
+  };
+  mat.customProgramCacheKey = () => 'stone-v5'; mat.needsUpdate = true;
+}
+(function applyStone() {
+  const STAIR = [117668, 1409313, 120468, 1412863];
+  const patched = new Set(); const nrm = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), ct = new THREE.Vector3();
+  const rowInfo = id => { const s = ST.find(s => s.id === id); const h = (s.top - s.z) / 1000; if (id === '1F') return [0, h / 10]; if (id === 'RF') return [s.z / 1000 - 0.2, 0.6]; return [s.z / 1000 - 0.2, h / 5]; };
+  let nExt = 0, nTri = 0;
+  for (const id of SID) {
+    if (id === 'B1') continue; const [base, rh] = rowInfo(id);
+    floors[id].traverse(o => {
+      if (!o.isMesh || !o.geometry || o.userData.stone) return; const mn = o.material && o.material.name;
+      if (!['stone', 'slab', 'roof', 'wall', 'core', 'soffit'].includes(mn)) return;
+      const g = o.geometry; const pos = g.attributes.position; const idx = g.index; const nT = idx ? idx.count / 3 : pos.count / 3;
+      const att = new Float32Array(pos.count * 3);
+      o.updateWorldMatrix(true, false); const M = o.matrixWorld;
+      for (let t = 0; t < nT; t++) {
+        const i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+        a.fromBufferAttribute(pos, i0).applyMatrix4(M); b.fromBufferAttribute(pos, i1).applyMatrix4(M); c.fromBufferAttribute(pos, i2).applyMatrix4(M);
+        nrm.subVectors(b, a).cross(c.clone().sub(a)).normalize(); ct.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+        let ext = 0; const horiz = Math.abs(nrm.y) > 0.7;
+        if (horiz) { ext = ((mn === 'stone') && nrm.y > 0 && (id === '1F' || !walkable(id, ...t2c(ct)))) ? 1 : 0; }
+        else if (id === '1F') ext = (mn === 'stone' || mn === 'soffit') ? 1 : 0;
+        else { const [X, Y] = t2c(ct); const px = X + nrm.x * 300, py = Y - nrm.z * 300; const inBox = (q, bb) => q[0] > bb[0] && q[0] < bb[2] && q[1] > bb[1] && q[1] < bb[3]; ext = (walkable(id, px, py) || walkable(id, X + nrm.x * 600, Y - nrm.z * 600) || walkable(id, X + nrm.x * 900, Y - nrm.z * 900) || inBox([px, py], STAIR) || inBox([px, py], [114963, 1410572, 117382, 1412817])) ? 0 : 1; }
+        if (mn === 'roof' && horiz) ext = 0;
+        if (ext) nExt++; nTri++;
+        for (const k of [i0, i1, i2]) { att[k * 3] = ext; att[k * 3 + 1] = base; att[k * 3 + 2] = rh; }
+      }
+      g.setAttribute('aStone', new THREE.BufferAttribute(att, 3)); o.userData.stone = true;
+      if (!patched.has(o.material)) { patched.add(o.material); patchStone(o.material); }
+    });
+  }
+  console.log('stone faces', nExt, '/', nTri);
+})();
+
 // ---------- detailed models (lobby + rooms), loaded after first frame
 const detail = [];
 async function loadDetails() {
