@@ -41,7 +41,7 @@ const orbitCam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 
 const rig = new THREE.Group(); scene.add(rig);
 const walkCam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 1500); walkCam.position.set(0, EYE, 0); rig.add(walkCam);
 const orbit = new OrbitControls(orbitCam, renderer.domElement);
-orbit.enableDamping = true; orbit.rotateSpeed = -1; orbit.maxPolarAngle = Math.PI * 0.495; orbit.minDistance = 4; orbit.maxDistance = 220;
+orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.495; orbit.minDistance = 4; orbit.maxDistance = 220;
 const CENTER = c2t(115693, 1414013, 16000);
 orbit.target.copy(CENTER); orbitCam.position.copy(CENTER).add(new THREE.Vector3(34, 14, -52));
 
@@ -169,7 +169,7 @@ addEventListener('keydown', e => { keys[e.code] = true; if (mode === 'walk') { i
 addEventListener('keyup', e => keys[e.code] = false);
 let drag = null;
 renderer.domElement.addEventListener('pointerdown', e => { if (mode !== 'walk') return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
-addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; yaw -= dx * 0.004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.004)); });
+addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; yaw += dx * 0.004; pitch = Math.max(-1.2, Math.min(1.2, pitch + dy * 0.004)); });
 addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) drag = null; });
 renderer.domElement.addEventListener('dblclick', e => { if (mode === 'ext') { setMode('walk'); placeWalk('1F', ...JUMPS.street.slice(1, 3), Math.PI); } });
 const joy = { x: 0, y: 0, id: null }; const jel = $('#joy'), jk = jel.querySelector('i');
