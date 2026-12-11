@@ -41,7 +41,7 @@ const orbitCam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 
 const rig = new THREE.Group(); scene.add(rig);
 const walkCam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 1500); walkCam.position.set(0, EYE, 0); rig.add(walkCam);
 const orbit = new OrbitControls(orbitCam, renderer.domElement);
-orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.495; orbit.minDistance = 4; orbit.maxDistance = 220;
+orbit.enableDamping = true; orbit.rotateSpeed = -1; orbit.maxPolarAngle = Math.PI * 0.495; orbit.minDistance = 4; orbit.maxDistance = 220;
 const CENTER = c2t(115693, 1414013, 16000);
 orbit.target.copy(CENTER); orbitCam.position.copy(CENTER).add(new THREE.Vector3(34, 14, -52));
 
