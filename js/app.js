@@ -6,12 +6,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
-import { buildCorridors } from './corridor.js?v=20261212d';
+import { buildCorridors } from './corridor.js?v=20261212e';
 
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
-const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-const NAV = await (await fetch('nav.json?v=20261212d')).json();
+const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches || 'ontouchstart' in window || matchMedia('(max-width: 900px)').matches;
+const isNarrow = matchMedia('(max-width: 768px)').matches; document.body.classList.toggle('touch', isTouch); document.body.classList.toggle('narrow', isNarrow);
+const NAV = await (await fetch('nav.json?v=20261212e')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -23,7 +24,7 @@ const FLOOR_NAMES = { B1: '지하1층', '1F': '1층 로비·필로티', '2F': '2
 
 // ---------- renderer / scene
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(hover:none) and (pointer:coarse)').matches ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
@@ -52,7 +53,7 @@ const manager = { n: 0, done: 0 };
 const bar = $('#ldbar'), msg = $('#ldmsg');
 const load = (url, label) => new Promise((res, rej) => { manager.n++; loader.load(url, g => { manager.done++; bar.style.width = (100 * manager.done / manager.n) + '%'; res(g); }, undefined, e => { console.error(url, e); rej(e); }); });
 const floors = {}; for (const id of SID) { floors[id] = new THREE.Group(); floors[id].name = 'G_' + id; scene.add(floors[id]); }
-try { buildCorridors({ NAV, OX, OY, floors, data: await (await fetch('corridor.json?v=20261212d')).json() }); } catch (e) { console.warn('corridor', e); }
+try { buildCorridors({ NAV, OX, OY, floors, data: await (await fetch('corridor.json?v=20261212e')).json() }); } catch (e) { console.warn('corridor', e); }
 const siteG = new THREE.Group(); scene.add(siteG);
 msg.textContent = '건물 모델 불러오는 중…';
 const bld = await load('models/building.glb');
@@ -65,6 +66,8 @@ for (const o of items) {
   g.add(o); o.matrix.copy(mw); o.matrix.decompose(o.position, o.quaternion, o.scale);
   if (o.material && o.material.transparent) { o.material.depthWrite = false; o.renderOrder = 2; }
 }
+// 2F–9F: 기존 모델의 단순 브론즈 엘리베이터 문 박스는 새 엘리베이터 홀(corridor.js)로 대체 → 숨김 (1F/B1/10F는 그대로)
+for (const id of ['2F', '3F', '4F', '5F', '6F', '7F', '8F', '9F']) floors[id].children.forEach(o => { if (/\|bronze$/.test(o.name || '')) o.visible = false; });
 // ---------- procedural surface textures (UV = 도면 m 좌표). 석재 판 1,200×600 / 바닥 타일 600각 = 표현용 가정
 function gridTex(base, line, w, h, cols, rows, noise) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
@@ -276,14 +279,22 @@ function goFloor(f) {
   else { cut = f; const s = ST.find(s => s.id === f); orbit.target.copy(c2t(115693, 1414013, s.z + 1500)); setVisibleFloors(); }
   refreshUI();
 }
+// 조명: 2F–9F 실내 보행은 태양광을 거의 끄고(벽 좌우 톤 균일) 따뜻한 반구광으로 채움. 1F/B1/RF/외부/단면은 기존 값 유지
+const HEMI0 = { sky: hemi.color.clone(), gnd: hemi.groundColor.clone() }, HEMI_UP = { sky: new THREE.Color(0xfff0dc), gnd: new THREE.Color(0xc2b3a1) };
+function applyLight() {
+  const upper = mode === 'walk' && /^[2-9]F$/.test(cur);
+  if (mode === 'walk') { walkLamp.intensity = upper ? 0.8 : 1.2; sun.intensity = upper ? 0.12 : 0.25; hemi.intensity = upper ? 3.4 : 0.75; } else { walkLamp.intensity = 0; sun.intensity = 2.2; hemi.intensity = 0.95; }
+  if (upper) sun.position.set(0, 80, 0.01); else sun.position.set(-30, 60, 25);
+  hemi.color.copy(upper ? HEMI_UP.sky : HEMI0.sky); hemi.groundColor.copy(upper ? HEMI_UP.gnd : HEMI0.gnd);
+}
 function placeWalk(f, X, Y, yw) {
   cur = f; const s = ST.find(s => s.id === f);
   if (!walkable(f, X, Y)) { [X, Y] = s.spawn; }
-  rig.position.copy(c2t(X, Y, s.z)); if (yw !== undefined) yaw = yw; setVisibleFloors(); refreshUI();
+  rig.position.copy(c2t(X, Y, s.z)); if (yw !== undefined) yaw = yw; applyLight(); setVisibleFloors(); refreshUI();
 }
 function setMode(m) {
   mode = m; orbit.enabled = m === 'ext';
-  if (m === 'walk') { cut = null; walkLamp.intensity = 1.2; sun.intensity = 0.25; hemi.intensity = 0.75; } else { walkLamp.intensity = 0; sun.intensity = 2.2; hemi.intensity = 0.95; }  // 실내: 그림자 없는 태양광이 벽을 통과하지 않도록 약하게
+  if (m === 'walk') cut = null; applyLight();
   setVisibleFloors(); refreshUI();
 }
 $('#btnExt').onclick = () => { setMode('ext'); };
@@ -313,10 +324,16 @@ addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) ret
 addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) drag = null; });
 renderer.domElement.addEventListener('dblclick', e => { if (mode === 'ext') { setMode('walk'); placeWalk('1F', ...JUMPS.street.slice(1, 3), Math.PI); } });
 const joy = { x: 0, y: 0, id: null }; const jel = $('#joy'), jk = jel.querySelector('i');
-jel.addEventListener('pointerdown', e => { joy.id = e.pointerId; jel.setPointerCapture(e.pointerId); jm(e); e.stopPropagation(); });
+jel.addEventListener('pointerdown', e => { jel.classList.add('act'); joy.id = e.pointerId; jel.setPointerCapture(e.pointerId); jm(e); e.stopPropagation(); });
 jel.addEventListener('pointermove', e => { if (e.pointerId === joy.id) jm(e); });
-const jend = e => { if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; jk.style.transform = ''; } };
-jel.addEventListener('pointerup', jend); jel.addEventListener('pointercancel', jend);
+const jend = e => { if (e.pointerId === joy.id) { jel.classList.remove('act'); joy.id = null; joy.x = joy.y = 0; jk.style.transform = ''; } };
+jel.addEventListener('pointerup', jend); jel.addEventListener('pointercancel', jend); jel.addEventListener('lostpointercapture', jend);
+// 모바일: 스크롤·바운스·당겨서 새로고침·핀치 확대 차단 (가로 스크롤이 필요한 하단 버튼 줄은 예외)
+document.addEventListener('touchmove', e => { if (!e.target.closest?.('#jumps')) e.preventDefault(); }, { passive: false });
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (isTouch) e.preventDefault(); });
+if (isNarrow) { $('#minimap').classList.remove('open'); $('#btnMap').classList.remove('on'); }   // 폰: 미니맵은 기본 접힘(▦ 버튼으로 열기)
+new MutationObserver(() => { const b = $('#vrSlot button'); if (b) $('#vrSlot').classList.toggle('vr-na', /NOT (SUPPORTED|ALLOWED)/i.test(b.textContent)); }).observe($('#vrSlot'), { childList: true, subtree: true, characterData: true });
 function jm(e) { const r = jel.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; jk.style.transform = `translate(${x * 35}px,${y * 35}px)`; }
 
 // ---------- WebXR
@@ -366,7 +383,7 @@ renderer.setAnimationLoop(() => {
     const [xmx, xmy] = xrInput(dt); fx += xmx; fz += xmy;
     const l = Math.hypot(fx, fz);
     if (l > 0.05) {
-      const sp = (keys.ShiftLeft ? 3.2 : 1.6) * dt / Math.max(1, l);
+      const sp = (keys.ShiftLeft ? 3.2 : 1.6) * dt * Math.min(1, l) / Math.max(1, l);
       const yy = rigYaw(); const sx = Math.sin(yy), cz = Math.cos(yy);
       // three: forward = (-sin(yaw)?) rig.rotation.y = -yaw => forward vector (sin(yaw)*?..)
       const dxw = (fx * cz + fz * -sx) * sp * -1 * -1, dzw = (fx * sx + fz * cz) * sp;

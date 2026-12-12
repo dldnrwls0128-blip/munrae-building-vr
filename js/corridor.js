@@ -33,14 +33,24 @@ function makeTextures() {
     g.fillStyle = '#2c2723'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let f = 2; f <= 9; f++) for (let n = 1; n <= 8; n++) { const i = (f - 2) * 8 + (n - 1), cx = (i % 8) * 128 + 64, cy = Math.floor(i / 8) * 64 + 32; g.fillStyle = '#e8d9bd'; g.font = '600 38px "Helvetica Neue",Arial,sans-serif'; g.fillText(String(f * 100 + n), cx, cy + 2); }
   });
-  const sign = canvasTex(512, 128, (g, w, h) => {
-    g.fillStyle = '#2c2723'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8d9bd';
-    g.font = '600 46px "Helvetica Neue",Arial,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('ELEVATOR', 150, 66);
-    g.strokeStyle = '#e8d9bd'; g.lineWidth = 5; g.strokeRect(24, 24, 84, 80);                 // 엘리베이터 아이콘(문 + ▲▼)
-    g.beginPath(); g.moveTo(66, 24); g.lineTo(66, 104); g.stroke();
-    g.fillStyle = '#e8d9bd'; g.beginPath(); g.moveTo(84, 62); g.lineTo(94, 46); g.lineTo(104, 62); g.fill(); g.beginPath(); g.moveTo(84, 70); g.lineTo(94, 86); g.lineTo(104, 70); g.fill();
+  const stone = canvasTex(512, 512, (g, w, h) => {
+    const tones = ['#e6dfd2', '#e1d9cb', '#e8e1d5', '#dfd7c9'];
+    for (let i = 0; i < 4; i++) { g.fillStyle = tones[i]; g.fillRect((i % 2) * 256, (i >> 1) * 256, 256, 256); }
+    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${rnd() > .5 ? '255,252,244' : '120,105,85'},${0.03 + rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 2); }
+    g.lineWidth = 1; for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(150,132,105,${0.05 + rnd() * 0.08})`; g.beginPath(); let x = rnd() * w, y = rnd() * h; g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (rnd() - .3) * 70; y += (rnd() - .5) * 40; g.lineTo(x, y); } g.stroke(); }
+    g.fillStyle = 'rgba(130,115,92,0.55)'; for (const p of [0, 256]) { g.fillRect(p, 0, 2, h); g.fillRect(0, p, w, 2); }    // 얇은 격자 줄눈 (2×2 패널)
+    g.fillStyle = 'rgba(255,250,238,0.45)'; for (const p of [2, 258]) { g.fillRect(p, 0, 1, h); g.fillRect(0, p, w, 1); }
+  }, { repeat: true });
+  const bronzeS = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#9b8663'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x++) { g.fillStyle = `rgba(${rnd() > .5 ? '240,222,188' : '70,52,30'},${rnd() * 0.07})`; g.fillRect(x, 0, 1, h); }
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,240,210,0.14)'); gr.addColorStop(0.55, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.30)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }, { repeat: true });
+  const call = canvasTex(64, 192, (g, w, h) => {
+    g.fillStyle = '#3d3125'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(190,160,115,0.5)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2);
+    for (const [cy, up] of [[64, true], [128, false]]) { const r = 16; const gr = g.createRadialGradient(32, cy, 2, 32, cy, r); gr.addColorStop(0, '#fff1cf'); gr.addColorStop(1, '#d6a45c'); g.fillStyle = gr; g.beginPath(); g.arc(32, cy, r, 0, 7); g.fill(); g.strokeStyle = '#6b4b25'; g.lineWidth = 3; g.stroke(); g.fillStyle = '#5a3f1f'; g.beginPath(); if (up) { g.moveTo(24, cy + 5); g.lineTo(32, cy - 6); g.lineTo(40, cy + 5); } else { g.moveTo(24, cy - 5); g.lineTo(32, cy + 6); g.lineTo(40, cy - 5); } g.fill(); }
   });
-  return { panel, carpet, oak, glow, atlas, sign };
+  return { panel, carpet, oak, glow, atlas, stone, bronzeS, call };
 }
 
 // ---------- geometry builder (material-key buckets)
@@ -90,13 +100,45 @@ function rquad(gb, key, P, u0, u1, d, h0, h1, facing, uv) {   // quad on plane d
   gb.quad(key, [P(u0, d, h0), P(u1, d, h0), P(u1, d, h1), P(u0, d, h1)], facing || P.n3, uv || UV4);
 }
 
+
+// ---------- 엘리베이터 홀: 크림 라임스톤 패널 + 오크 포털 + 새틴 브론즈 2짝 문 + 천장 코브 LED + 호출 버튼
+function buildHallSeg(gb, F, s, L) {
+  const ev = s.elev !== undefined ? s.elev / 1000 : null, PW = 0.62;
+  const runs = ev === null ? [[0, L]] : [[0, ev - PW], [ev + PW, L]];
+  const SU = 2.4, SV = 1.8;
+  for (const [r0, r1] of runs) {
+    if (r1 - r0 < 0.02) continue;
+    rquad(gb, 'stone', F, r0, r1, D_PANEL, 0, H_CEIL, null, [[r0 / SU, 0], [r1 / SU, 0], [r1 / SU, H_CEIL / SV], [r0 / SU, H_CEIL / SV]]);
+    lbox(gb, 'bronzeD', F, r0, r1, D_PLINTH, D_PANEL + 0.014, 0, 0.08, 'ft');                        // 얇은 다크 브론즈 걸레받이
+    gb.quad('led', [F(r0, D_PANEL + 0.006, H_CEIL - 0.004), F(r1, D_PANEL + 0.006, H_CEIL - 0.004), F(r1, D_PANEL + 0.04, H_CEIL - 0.004), F(r0, D_PANEL + 0.04, H_CEIL - 0.004)], F.up.clone().negate(), UV4);   // 천장 코브 LED
+    gb.quad('glowC', [F(r0, D_PANEL + 0.002, H_CEIL), F(r1, D_PANEL + 0.002, H_CEIL), F(r1, D_PANEL + 0.002, 1.45), F(r0, D_PANEL + 0.002, 1.45)], F.n3, [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  }
+  if (ev === null) return;
+  const e = ev, hd = 2.12, DB = -0.16, DF = D_PANEL + 0.012;
+  lbox(gb, 'oak', F, e - PW, e - 0.5, DB, DF, 0, H_CEIL, 'fltr');                                      // 깊게 들어간 오크 문설주
+  lbox(gb, 'oak', F, e + 0.5, e + PW, DB, DF, 0, H_CEIL, 'fltr');
+  lbox(gb, 'oak', F, e - PW, e + PW, DB, DF, hd, H_CEIL, 'fb');                                         // 천장까지 올라가는 우드 트랜섬
+  gb.quad('led', [F(e - PW, DF + 0.004, H_CEIL - 0.004), F(e + PW, DF + 0.004, H_CEIL - 0.004), F(e + PW, D_PANEL + 0.04, H_CEIL - 0.004), F(e - PW, D_PANEL + 0.04, H_CEIL - 0.004)], F.up.clone().negate(), UV4);
+  gb.quad('glowC', [F(e - PW, DF + 0.002, H_CEIL), F(e + PW, DF + 0.002, H_CEIL), F(e + PW, DF + 0.002, hd), F(e - PW, DF + 0.002, hd)], F.n3, [[0, 1], [1, 1], [1, 0.45], [0, 0.45]]);
+  rquad(gb, 'dark', F, e - 0.5, e + 0.5, DB, 0, hd);
+  lbox(gb, 'bronzeS', F, e - 0.5, e - 0.002, -0.14, -0.11, 0.006, hd, 'f');                           // 새틴 브론즈 2짝 문
+  lbox(gb, 'bronzeS', F, e + 0.002, e + 0.5, -0.14, -0.11, 0.006, hd, 'f');
+  lbox(gb, 'dark', F, e - 0.006, e + 0.006, -0.17, -0.1095, 0.006, hd, 'f');                          // 중앙 이음선
+  lbox(gb, 'bronzeD', F, e - 0.5, e + 0.5, DB, DF, 0, 0.006, 'ft');
+  // 호출 버튼 플레이트
+  const pu = e + PW + 0.30;
+  lbox(gb, 'bronzeD', F, pu - 0.04, pu + 0.04, D_PANEL, D_PANEL + 0.012, 0.90, 1.14, 'fltr');
+  rquad(gb, 'call', F, pu - 0.04, pu + 0.04, D_PANEL + 0.0125, 0.90, 1.14);
+}
+
 // ---------- shared (per plan) pieces
 function buildPlan(OX, OY, plan) {
   const gb = new GB();
   for (const s of plan.segs) {
     const F = mkFrame(OX, OY, s.p0, s.t, s.n), L = s.L / 1000;
-    let runs = [[0, L]]; let ev = null;
-    if (s.elev !== undefined) { ev = s.elev / 1000; runs = [[0, ev - W_DOOR / 2], [ev + W_DOOR / 2, L]]; }
+    const hall = s.p0[0] >= 114200 && s.p0[0] <= 117800 && s.p1[0] >= 114200 && s.p1[0] <= 117800 && s.p0[1] < 1413100 && s.p1[1] < 1413100;
+    if (hall) { buildHallSeg(gb, F, s, L); continue; }
+    const runs = [[0, L]];
     for (const [r0, r1] of runs) {
       if (r1 - r0 < 0.02) continue;
       const uvp = h => [[r0 / 0.9, h[0] / H_CEIL], [r1 / 0.9, h[0] / H_CEIL], [r1 / 0.9, h[1] / H_CEIL], [r0 / 0.9, h[1] / H_CEIL]];
@@ -108,20 +150,8 @@ function buildPlan(OX, OY, plan) {
       gb.quad('glowF', [F(r0, D_PLINTH, 0.007), F(r1, D_PLINTH, 0.007), F(r1, 0.30, 0.007), F(r0, 0.30, 0.007)], F.up, [[0, 1], [1, 1], [1, 0], [0, 0]]);
       gb.quad('shadow', [F(r0, D_PANEL, H_CEIL - 0.002), F(r1, D_PANEL, H_CEIL - 0.002), F(r1, D_PANEL + 0.035, H_CEIL - 0.002), F(r0, D_PANEL + 0.035, H_CEIL - 0.002)], F.up.clone().negate(), UV4);
     }
-    if (s.ra) rquad(gb, 'panel', F, 0, 0, 0, 0, 0);   // no-op placeholder
     const ret = (u, dir) => gb.quad('panel', [F(u, -0.16, 0), F(u, D_PANEL, 0), F(u, D_PANEL, H_CEIL), F(u, -0.16, H_CEIL)], dir, [[0, 0], [0.3, 0], [0.3, 1], [0, 1]]);
     if (s.ra) ret(0, F.t3.clone().negate()); if (s.rb) ret(L, F.t3);
-    if (ev !== null) {   // 엘리베이터 문 + 사인
-      const e = ev, d0 = -0.08, hd = 2.12;
-      lbox(gb, 'bronzeD', F, e - 0.55, e - 0.5, d0, D_PANEL, 0, hd + 0.08); lbox(gb, 'bronzeD', F, e + 0.5, e + 0.55, d0, D_PANEL, 0, hd + 0.08); lbox(gb, 'bronzeD', F, e - 0.55, e + 0.55, d0, D_PANEL, hd, hd + 0.08);
-      lbox(gb, 'bronze', F, e - 0.5, e - 0.002, -0.05, -0.02, 0, hd, 'fltr'); lbox(gb, 'bronze', F, e + 0.002, e + 0.5, -0.05, -0.02, 0, hd, 'fltr');
-      lbox(gb, 'dark', F, e - 0.002, e + 0.002, -0.05, -0.019, 0, hd, 'f');
-      rquad(gb, 'panel', F, e - 0.55, e + 0.55, D_PANEL, hd + 0.08, H_CEIL, null, [[0, .8], [1.2, .8], [1.2, 1], [0, 1]]);
-      lbox(gb, 'bronzeD', F, e - 0.55, e + 0.55, -0.1, 0.0, 0, 0.006, 'ft');   // 문턱
-      const su = e + 0.55 + (L - e - 0.55) / 2;                                // 사인: 문 옆 패널 중앙
-      lbox(gb, 'oak', F, su - 0.17, su + 0.17, D_PANEL, D_PANEL + 0.05, 1.43, 1.45);
-      rquad(gb, 'sign', F, su - 0.15, su + 0.15, D_PANEL + 0.004, 1.45, 1.525);
-    }
   }
   // 바닥(카펫) + 천장
   const pts = plan.poly.map(([X, Y]) => new THREE.Vector2(X / 1000, Y / 1000));
@@ -192,15 +222,22 @@ export function buildCorridors({ NAV, OX, OY, floors, data }) {
     glowD: new THREE.MeshBasicMaterial({ map: T.glow, color: 0x6b4420, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     oak: new THREE.MeshStandardMaterial({ map: T.oak, roughness: 0.62, metalness: 0 }),
     oakD: new THREE.MeshStandardMaterial({ map: T.oak, roughness: 0.58, metalness: 0, color: 0xf2e6d4 }),
-    metal: new THREE.MeshStandardMaterial({ color: 0xcfcac2, roughness: 0.32, metalness: 1 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.4, metalness: 0.3 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x2c2723, roughness: 0.6 }),
     fire: new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 0.45 }),
     fdframe: new THREE.MeshStandardMaterial({ color: 0x3a3835, roughness: 0.5 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x7a6044, roughness: 0.75, metalness: 0.15 }),
     bronzeD: new THREE.MeshStandardMaterial({ color: 0x4a3a2b, roughness: 0.45, metalness: 0.6 }),
+    stone: new THREE.MeshStandardMaterial({ map: T.stone, roughness: 0.85, metalness: 0 }),
+    bronzeS: new THREE.MeshBasicMaterial({ map: T.bronzeS, color: 0xcdbb9c }),   // 새틴 브론즈: 램프 핫스팟이 생기지 않도록 라이팅 비반응(굽기 그라데이션)
+    call: new THREE.MeshBasicMaterial({ map: T.call, color: 0xe8dcc6 }),
+    glowC: new THREE.MeshBasicMaterial({ map: T.glow, color: 0x57391a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     plaque: new THREE.MeshBasicMaterial({ map: T.atlas, color: 0xd9cdb8 }),
-    sign: new THREE.MeshBasicMaterial({ map: T.sign, color: 0xd9cdb8 }),
   };
+  // scene.environment(RoomEnvironment IBL)는 방향성이 있어 좌우 벽 톤이 달라짐 → 복도 재질만 검정 큐브맵으로 IBL 차단, 반구광+램프로 균일하게 조명
+  const blk = document.createElement('canvas'); blk.width = blk.height = 1; blk.getContext('2d').fillRect(0, 0, 1, 1);
+  const noEnv = new THREE.CubeTexture([blk, blk, blk, blk, blk, blk]); noEnv.needsUpdate = true;
+  for (const m of Object.values(M)) if (m.isMeshStandardMaterial) { m.envMap = noEnv; m.envMapIntensity = 0; }
   const planOf = id => ({ '2F': '2-3F', '3F': '2-3F', '4F': '4-6F', '5F': '4-6F', '6F': '4-6F', '7F': '7-9F', '8F': '7-9F', '9F': '7-9F' })[id];
   const shared = {};
   const add = (grp, geoms, y) => { for (const [k, g] of Object.entries(geoms)) { const m = new THREE.Mesh(g, M[k]); m.position.y = y; m.name = 'corr_' + k; if (k.startsWith('glow')) m.renderOrder = 2; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); } };
