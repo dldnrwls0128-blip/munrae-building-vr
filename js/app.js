@@ -6,11 +6,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { buildCorridors } from './corridor.js?v=20261212d';
 
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-const NAV = await (await fetch('nav.json?v=20261212c')).json();
+const NAV = await (await fetch('nav.json?v=20261212d')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -51,6 +52,7 @@ const manager = { n: 0, done: 0 };
 const bar = $('#ldbar'), msg = $('#ldmsg');
 const load = (url, label) => new Promise((res, rej) => { manager.n++; loader.load(url, g => { manager.done++; bar.style.width = (100 * manager.done / manager.n) + '%'; res(g); }, undefined, e => { console.error(url, e); rej(e); }); });
 const floors = {}; for (const id of SID) { floors[id] = new THREE.Group(); floors[id].name = 'G_' + id; scene.add(floors[id]); }
+try { buildCorridors({ NAV, OX, OY, floors, data: await (await fetch('corridor.json?v=20261212d')).json() }); } catch (e) { console.warn('corridor', e); }
 const siteG = new THREE.Group(); scene.add(siteG);
 msg.textContent = '건물 모델 불러오는 중…';
 const bld = await load('models/building.glb');
