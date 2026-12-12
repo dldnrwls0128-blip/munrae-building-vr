@@ -6,14 +6,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
-import { buildCorridors } from './corridor.js?v=20261212g';
-import { buildPiloti } from './piloti.js?v=20261212g';
+import { buildCorridors } from './corridor.js?v=20261212h';
+import { buildPiloti } from './piloti.js?v=20261212h';
 
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches || 'ontouchstart' in window || matchMedia('(max-width: 900px)').matches;
 const isNarrow = matchMedia('(max-width: 768px)').matches; document.body.classList.toggle('touch', isTouch); document.body.classList.toggle('narrow', isNarrow);
-const NAV = await (await fetch('nav.json?v=20261212g')).json();
+const NAV = await (await fetch('nav.json?v=20261212h')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -54,8 +54,8 @@ const manager = { n: 0, done: 0 };
 const bar = $('#ldbar'), msg = $('#ldmsg');
 const load = (url, label) => new Promise((res, rej) => { manager.n++; loader.load(url, g => { manager.done++; bar.style.width = (100 * manager.done / manager.n) + '%'; res(g); }, undefined, e => { console.error(url, e); rej(e); }); });
 const floors = {}; for (const id of SID) { floors[id] = new THREE.Group(); floors[id].name = 'G_' + id; scene.add(floors[id]); }
-try { buildCorridors({ NAV, OX, OY, floors, data: await (await fetch('corridor.json?v=20261212g')).json() }); } catch (e) { console.warn('corridor', e); }
-let piloti = null; try { piloti = buildPiloti({ OX, OY, floors, data: await (await fetch('piloti.json?v=20261212g')).json() }); window.__pilotiInfo = piloti; } catch (e) { console.warn('piloti', e); }
+try { buildCorridors({ NAV, OX, OY, floors, data: await (await fetch('corridor.json?v=20261212h')).json() }); } catch (e) { console.warn('corridor', e); }
+let piloti = null; try { piloti = buildPiloti({ OX, OY, floors, data: await (await fetch('piloti.json?v=20261212h')).json() }); window.__pilotiInfo = piloti; } catch (e) { console.warn('piloti', e); }
 const siteG = new THREE.Group(); scene.add(siteG);
 msg.textContent = '건물 모델 불러오는 중…';
 const bld = await load('models/building.glb');

@@ -1,4 +1,4 @@
-// 1F 필로티: 600×600 다크 메탈 패널 천장 + 패널당 전구색 다운라이트 1개(InstancedMesh) + 기둥 상하 벽부등 + 다크 새틴 포장 + 주차선
+// 1F 필로티: 600×600 다크 메탈 패널 천장 + 광섬유 별빛(InstancedMesh) + 가장자리 코브 LED + 기둥 상하 벽부등 + 다크 새틴 포장 + 주차선
 import * as THREE from 'three';
 
 const PANEL = 600, Y_CEIL = 4.647;
@@ -33,33 +33,78 @@ export function buildPiloti({ OX, OY, floors, data }) {
   cg.computeVertexNormals(); if (cg.attributes.normal.getY(0) > 0) { cg.setIndex(idx.map((v, i, a) => i % 3 === 1 ? a[i + 1] : i % 3 === 2 ? a[i - 1] : v)); cg.computeVertexNormals(); }   // 아래를 향하도록
   const ceil = new THREE.Mesh(cg, ceilMat); ceil.name = 'pil_ceiling'; grp.add(ceil);
 
-  // ---------- 2) 1,200×1,200 간격 다운라이트(패널 2칸마다 1개) (전구색, 1인치 Ø≈26mm 렌즈 + 트림링) — InstancedMesh
-  const cols = data.cols; const lights = [], seen = new Set();
-  for (const [x0, y0, x1, y1] of data.ceilRects) for (let k = -2; k < 70; k++) for (let j = -2; j < 40; j++) {
-    const cx = data.X0 + PANEL * (k + 0.5), cy = data.Y0 - PANEL * (j + 0.5);
-    if (cx < x0 + 100 || cx > x1 - 100 || cy < y0 + 100 || cy > y1 - 100) continue;
-    if (cols.some(c => cx > c[0] - 60 && cx < c[2] + 60 && cy > c[1] - 60 && cy < c[3] + 60)) continue;
-    if (((k % 2) + 2) % 2 !== 0 || ((j % 2) + 2) % 2 !== 0) continue;   // 전구 간격 1,200×1,200: 패널 2칸마다 1개
-    const key = k + ',' + j; if (seen.has(key)) continue; seen.add(key); lights.push([cx, cy, k, j]);
+  // ---------- 2) 광섬유 별빛 천장: 층화 지터(stratified jitter) 배치, 시드 고정 — InstancedMesh
+  const cols = data.cols;
+  const mk = (X, Y, h) => new THREE.Vector3((X - OX) / 1000, h, -(Y - OY) / 1000);
+  let ss = 20261212; const sr = () => (ss = (ss * 16807) % 2147483647) / 2147483647;
+  const CELL = 440, stars = [[], [], []];   // tiers: micro / medium / accent
+  const inCols = (X, Y) => cols.some(c => X > c[0] - 80 && X < c[2] + 80 && Y > c[1] - 80 && Y < c[3] + 80);
+  const seenS = new Set();
+  for (const [x0, y0, x1, y1] of data.ceilRects) {
+    for (let X = Math.floor(x0 / CELL) * CELL; X < x1; X += CELL) for (let Y = Math.floor(y0 / CELL) * CELL; Y < y1; Y += CELL) {
+      const px = X + CELL * (0.12 + 0.76 * sr()), py = Y + CELL * (0.12 + 0.76 * sr());
+      const t = sr(), c = sr(), v = sr();
+      if (px < x0 + 120 || px > x1 - 120 || py < y0 + 120 || py > y1 - 120 || inCols(px, py)) continue;
+      const key = Math.round(px) + ',' + Math.round(py); if (seenS.has(key)) continue; seenS.add(key);
+      const tier = t < 0.65 ? 0 : t < 0.90 ? 1 : 2;
+      stars[tier].push([px, py, c, v]);
+    }
   }
+  const starCount = stars.reduce((a, b) => a + b.length, 0);
   const rad = (inner, outer, stops) => ctex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, inner, 64, 64, outer); for (const [o, c] of stops) gr.addColorStop(o, c); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
+  const starTex = rad(0, 64, [[0, '#ffffff'], [0.22, '#f4f4f4'], [0.40, '#8a8a8a'], [0.62, '#2a2a2a'], [1, '#000']]);
   const haloTex = rad(0, 64, [[0, '#ffffff'], [0.10, '#cfcfcf'], [0.28, '#6a6a6a'], [0.55, '#222'], [1, '#000']]);
-  const coreTex = rad(0, 64, [[0, '#ffffff'], [0.18, '#d8d8d8'], [0.45, '#555'], [1, '#000']]);
-  const lensTex = ctex(128, 128, (g, w, h) => {
-    g.fillStyle = '#0d0c0b'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();                         // 트림 링
-    g.strokeStyle = '#55504a'; g.lineWidth = 2; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.stroke();
-    const gr = g.createRadialGradient(64, 64, 2, 64, 64, 33); gr.addColorStop(0, '#fffaf0'); gr.addColorStop(0.55, '#fff1cc'); gr.addColorStop(1, '#ffd890'); g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 33, 0, 7); g.fill();   // 렌즈 (#FFF1CC)
-  });
   const addMat = (tex, hex, k, extra = {}) => new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(hex).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...extra });
   const down = s => new THREE.PlaneGeometry(s, s).rotateX(Math.PI / 2), up = s => new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2);
-  const inst = (geo, mat, pts, y, order) => { const m = new THREE.InstancedMesh(geo, mat, pts.length); const o = new THREE.Object3D(); pts.forEach((p, i) => { const v = T(p[0], p[1], y); o.position.copy(v); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.renderOrder = order; grp.add(m); return m; };
-  inst(down(0.8), addMat(haloTex, 0xFFB85C, 0.30), lights, Y_CEIL - 0.0015, 3).name = 'pil_halo';
-  inst(down(0.2), addMat(coreTex, 0xFFC878, 0.9), lights, Y_CEIL - 0.0025, 4).name = 'pil_core';
-  const lensM = new THREE.MeshBasicMaterial({ map: lensTex, transparent: true, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  inst(down(0.052), lensM, lights, Y_CEIL - 0.0035, 5).name = 'pil_lens';
-  // 바닥 빛 웅덩이: 1.2m 간격(격자 2칸마다), 로비 정면부는 제외(로비 바닥으로 번지지 않게)
-  const pools = lights.filter(l => !(l[0] > 114668 - 1300 && l[0] < 123343 + 1300 && l[1] < 1415112 + 1300));
-  inst(up(3.2), addMat(haloTex, 0xFFB85C, 0.12), pools, 0.007, 1).name = 'pil_pools';
+  const PAL = [new THREE.Color('#FFFDF5'), new THREE.Color('#FFF3D6'), new THREE.Color('#FFE4B0')];
+  const TSZ = [[0.040, 0.85, 1.05], [0.066, 1.0, 1.2], [0.110, 1.15, 1.35]];
+  const starMat = new THREE.MeshBasicMaterial({ map: starTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  stars.forEach((list, tier) => {
+    if (!list.length) return;
+    const m = new THREE.InstancedMesh(down(1), starMat, list.length); const o = new THREE.Object3D();
+    list.forEach((p, i) => {
+      const [sz, b0, b1] = TSZ[tier]; o.position.copy(mk(p[0], p[1], Y_CEIL - 0.002 - tier * 0.0004)); o.scale.set(sz, 1, sz); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
+      const col = PAL[Math.min(2, Math.floor(p[2] * 3))].clone().multiplyScalar(b0 + (b1 - b0) * p[3]); m.setColorAt(i, col);
+    });
+    m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.frustumCulled = false; m.renderOrder = 5; m.name = 'pil_stars_' + tier; grp.add(m);
+  });
+  if (stars[2].length) {
+    const m = new THREE.InstancedMesh(down(0.30), addMat(haloTex, 0xFFC98A, 0.22), stars[2].length); const o = new THREE.Object3D();
+    stars[2].forEach((p, i) => { o.position.copy(mk(p[0], p[1], Y_CEIL - 0.0012)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.renderOrder = 4; m.name = 'pil_star_halo'; grp.add(m);
+  }
+
+  // ---------- 2b) 로비/코어 외벽과 만나는 천장 가장자리: 따뜻한 매립 코브 LED 라인 + 빛 번짐
+  const coveGlowTex = ctex(4, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, '#8a8a8a'); gr.addColorStop(0.6, '#222'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
+  const coves = [
+    [106693, 1414887, 123493, 1414887, 0, 1], [123493, 1408987, 123493, 1414887, 1, 0], [115018, 1408987, 123493, 1408987, 0, -1],
+  ];
+  const cp = [], cu = [], ci = [];
+  const addQ = (pts, uvs) => { const bI = cp.length / 3; for (let i = 0; i < 4; i++) { const v = mk(pts[i][0], pts[i][1], pts[i][2]); cp.push(v.x, v.y, v.z); cu.push(uvs[i][0], uvs[i][1]); } ci.push(bI, bI + 1, bI + 2, bI, bI + 2, bI + 3); };
+  for (const [x0, y0, x1, y1, nx, ny] of coves) {
+    const d0 = 0.03, d1 = 0.55, yc = Y_CEIL - 0.004;
+    const A = [x0 + nx * d0 * 1000, y0 + ny * d0 * 1000], B = [x1 + nx * d0 * 1000, y1 + ny * d0 * 1000], C = [x1 + nx * d1 * 1000, y1 + ny * d1 * 1000], D = [x0 + nx * d1 * 1000, y0 + ny * d1 * 1000];
+    addQ([[A[0], A[1], yc], [B[0], B[1], yc], [C[0], C[1], yc], [D[0], D[1], yc]], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+    const A0 = [x0 + nx * 15, y0 + ny * 15], B0 = [x1 + nx * 15, y1 + ny * 15];
+    addQ([[A0[0], A0[1], Y_CEIL - 0.005], [B0[0], B0[1], Y_CEIL - 0.005], [B0[0], B0[1], Y_CEIL - 0.30], [A0[0], A0[1], Y_CEIL - 0.30]], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  }
+  const cgv = new THREE.BufferGeometry(); cgv.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cgv.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); cgv.setIndex(ci);
+  const coveGlow = new THREE.Mesh(cgv, addMat(coveGlowTex, 0xFFDCA8, 0.42, { side: THREE.DoubleSide })); coveGlow.renderOrder = 2; coveGlow.name = 'pil_cove_glow'; grp.add(coveGlow);
+  const sp = [], si = [];
+  for (const [x0, y0, x1, y1, nx, ny] of coves) {
+    const bI = sp.length / 3, w = 0.03;
+    for (const [X, Y] of [[x0 + nx * 10, y0 + ny * 10], [x1 + nx * 10, y1 + ny * 10], [x1 + nx * (10 + w * 1000), y1 + ny * (10 + w * 1000)], [x0 + nx * (10 + w * 1000), y0 + ny * (10 + w * 1000)]]) { const v = mk(X, Y, Y_CEIL - 0.006); sp.push(v.x, v.y, v.z); }
+    si.push(bI, bI + 1, bI + 2, bI, bI + 2, bI + 3);
+  }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setIndex(si);
+  const coveStrip = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xFFE3B0, side: THREE.DoubleSide })); coveStrip.name = 'pil_cove_strip'; grp.add(coveStrip);
+
+  // 바닥: 격자형 빛 웅덩이 제거 → 로비 입구 보행로·기둥 하부 근처의 은은한 따뜻한 바닥 빛
+  const washes = [[119660, 1415600, 3.6], [119660, 1419000, 3.0]];
+  for (const c of cols) washes.push([(c[0] + c[2]) / 2, c[1] - 1100, 2.4]);
+  { const m = new THREE.InstancedMesh(up(1), addMat(haloTex, 0xFFB870, 0.16), washes.length); const o = new THREE.Object3D();
+    washes.forEach((w, i) => { o.position.copy(mk(w[0], w[1], 0.007)); o.scale.set(w[2], 1, w[2]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.renderOrder = 1; m.name = 'pil_floor_wash'; grp.add(m); }
 
   // ---------- 3) 바닥: 다크 새틴 아스팔트 + 주차선 + 방향 화살표 (가정)
   const asTex = ctex(256, 256, (g, w, h) => {
@@ -96,7 +141,7 @@ export function buildPiloti({ OX, OY, floors, data }) {
     g.save(); g.translate(w / 2, h); g.scale(1, 2.0); const gr = g.createRadialGradient(0, 0, 0, 0, 0, 120); gr.addColorStop(0, '#fff'); gr.addColorStop(0.2, '#c0c0c0'); gr.addColorStop(0.55, '#4a4a4a'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(-w / 2, -h, w, h); g.restore();
     g.globalCompositeOperation = 'multiply'; const hg = g.createLinearGradient(0, 0, w, 0); hg.addColorStop(0, '#000'); hg.addColorStop(0.18, '#fff'); hg.addColorStop(0.82, '#fff'); hg.addColorStop(1, '#000'); g.fillStyle = hg; g.fillRect(0, 0, w, h);
   }, false);
-  const washMat = addMat(washTex, 0xFFAE55, 0.7, { side: THREE.DoubleSide });
+  const washMat = addMat(washTex, 0xFFAE55, 0.58, { side: THREE.DoubleSide });
   const wash = new THREE.InstancedMesh(washGeo, washMat, faces.length * 2); wash.frustumCulled = false; wash.renderOrder = 2;
   const o = new THREE.Object3D(), HS = 2.35;
   faces.forEach((f, i) => {
@@ -112,5 +157,5 @@ export function buildPiloti({ OX, OY, floors, data }) {
   // ---------- 5) 국소 PointLight (1F 보행/외부일 때만): 로비·상층으로 번지지 않도록 반경 3.1m, 로비 전면(Y 1415112)에서 ≥0.4m 이격
   const pls = cols.map(c => { const l = new THREE.PointLight(0xffb870, 0, 3.1, 2); l.position.copy(T((c[0] + c[2]) / 2, c[1] - 800, 2.6)); l.userData.I = 3.2; scene_add(l); return l; });
   function scene_add(l) { grp.add(l); }
-  return { setActive(on) { for (const l of pls) l.intensity = on ? l.userData.I : 0; }, count: lights.length, pools: pools.length };
+  return { setActive(on) { for (const l of pls) l.intensity = on ? l.userData.I : 0; }, count: starCount, tiers: stars.map(x => x.length) };
 }
