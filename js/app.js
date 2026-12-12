@@ -10,7 +10,7 @@ import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFa
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches;
-const NAV = await (await fetch('nav.json?v=20261212b')).json();
+const NAV = await (await fetch('nav.json?v=20261212c')).json();
 const [OX, OY] = NAV.origin;
 const [GX0, GY0, GX1, GY1, RES] = NAV.grid;
 const EYE = 1.6;
@@ -180,7 +180,7 @@ function setupLobby(g) {
       m.emissiveMap = m.map; m.map = null; m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = sc * LOBBY_GAIN;
       m.color = new THREE.Color(0, 0, 0); m.envMapIntensity = /floor/.test(n) ? 1.0 : 0.6;
       if (n === 'plaster') {  // 대리석 벽 유광: 낮은 거칠기 + 클리어코트 + 강한 환경반사
-        m.emissive = new THREE.Color(1.0, 0.985, 0.965); m.emissiveIntensity *= 1.18;
+        m.emissive = new THREE.Color(1.0, 0.985, 0.965); m.emissiveIntensity *= 1.0;
         m.roughness = 1.0;  // × roughnessMap (타일면 0.05 / 줄눈 0.55)
         m.metalness = 0; m.clearcoat = 1.0; m.clearcoatRoughness = 0.5;  // × 맵 → 타일면 0.025
         m.envMapIntensity = 2.6; m.specularIntensity = 1.0; m.ior = 1.5;
