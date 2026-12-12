@@ -33,12 +33,13 @@ export function buildPiloti({ OX, OY, floors, data }) {
   cg.computeVertexNormals(); if (cg.attributes.normal.getY(0) > 0) { cg.setIndex(idx.map((v, i, a) => i % 3 === 1 ? a[i + 1] : i % 3 === 2 ? a[i - 1] : v)); cg.computeVertexNormals(); }   // 아래를 향하도록
   const ceil = new THREE.Mesh(cg, ceilMat); ceil.name = 'pil_ceiling'; grp.add(ceil);
 
-  // ---------- 2) 패널당 1개 다운라이트 (전구색, 1인치 Ø≈26mm 렌즈 + 트림링) — InstancedMesh
+  // ---------- 2) 1,200×1,200 간격 다운라이트(패널 2칸마다 1개) (전구색, 1인치 Ø≈26mm 렌즈 + 트림링) — InstancedMesh
   const cols = data.cols; const lights = [], seen = new Set();
   for (const [x0, y0, x1, y1] of data.ceilRects) for (let k = -2; k < 70; k++) for (let j = -2; j < 40; j++) {
     const cx = data.X0 + PANEL * (k + 0.5), cy = data.Y0 - PANEL * (j + 0.5);
     if (cx < x0 + 100 || cx > x1 - 100 || cy < y0 + 100 || cy > y1 - 100) continue;
     if (cols.some(c => cx > c[0] - 60 && cx < c[2] + 60 && cy > c[1] - 60 && cy < c[3] + 60)) continue;
+    if (((k % 2) + 2) % 2 !== 0 || ((j % 2) + 2) % 2 !== 0) continue;   // 전구 간격 1,200×1,200: 패널 2칸마다 1개
     const key = k + ',' + j; if (seen.has(key)) continue; seen.add(key); lights.push([cx, cy, k, j]);
   }
   const rad = (inner, outer, stops) => ctex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, inner, 64, 64, outer); for (const [o, c] of stops) gr.addColorStop(o, c); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
@@ -57,8 +58,8 @@ export function buildPiloti({ OX, OY, floors, data }) {
   const lensM = new THREE.MeshBasicMaterial({ map: lensTex, transparent: true, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   inst(down(0.052), lensM, lights, Y_CEIL - 0.0035, 5).name = 'pil_lens';
   // 바닥 빛 웅덩이: 1.2m 간격(격자 2칸마다), 로비 정면부는 제외(로비 바닥으로 번지지 않게)
-  const pools = lights.filter(l => l[2] % 2 === 0 && l[3] % 2 === 0 && !(l[0] > 114668 - 1300 && l[0] < 123343 + 1300 && l[1] < 1415112 + 1300));
-  inst(up(2.6), addMat(haloTex, 0xFFB85C, 0.10), pools, 0.007, 1).name = 'pil_pools';
+  const pools = lights.filter(l => !(l[0] > 114668 - 1300 && l[0] < 123343 + 1300 && l[1] < 1415112 + 1300));
+  inst(up(3.2), addMat(haloTex, 0xFFB85C, 0.12), pools, 0.007, 1).name = 'pil_pools';
 
   // ---------- 3) 바닥: 다크 새틴 아스팔트 + 주차선 + 방향 화살표 (가정)
   const asTex = ctex(256, 256, (g, w, h) => {
@@ -109,7 +110,7 @@ export function buildPiloti({ OX, OY, floors, data }) {
   body.name = 'pil_sconce'; wash.name = 'pil_wash';
 
   // ---------- 5) 국소 PointLight (1F 보행/외부일 때만): 로비·상층으로 번지지 않도록 반경 3.1m, 로비 전면(Y 1415112)에서 ≥0.4m 이격
-  const pls = cols.map(c => { const l = new THREE.PointLight(0xffb870, 0, 3.1, 2); l.position.copy(T((c[0] + c[2]) / 2, c[1] - 800, 2.6)); l.userData.I = 2.6; scene_add(l); return l; });
+  const pls = cols.map(c => { const l = new THREE.PointLight(0xffb870, 0, 3.1, 2); l.position.copy(T((c[0] + c[2]) / 2, c[1] - 800, 2.6)); l.userData.I = 3.2; scene_add(l); return l; });
   function scene_add(l) { grp.add(l); }
   return { setActive(on) { for (const l of pls) l.intensity = on ? l.userData.I : 0; }, count: lights.length, pools: pools.length };
 }
